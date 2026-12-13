@@ -123,10 +123,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // --- Compte Cecotec ---
     fun login(mail: String, password: String) {
         busy = true; lastError = null
+        val curSn = sn
         viewModelScope.launch {
             try {
                 val (session, list) = withContext(Dispatchers.IO) {
-                    api.deviceSn = sn
+                    api.deviceSn = curSn
                     val s = api.login(mail.trim(), password)
                     s to runCatching { api.devices() }.getOrElse { log("Liste des machines : ${it.message}"); emptyList() }
                 }
@@ -156,10 +157,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         busy = true; lastError = null
         viewModelScope.launch {
             try {
+                val mail = email; val enc = encPassword; var uid = userId
                 withContext(Dispatchers.IO) {
-                    if (api.token == null) reLogin()
-                    api.bind(clean, userId)
+                    if (api.token == null) reLogin(mail, enc)?.let { uid = it }
+                    api.bind(clean, uid)
                 }
+                userId = uid
                 toast = "Machine associée à ton compte"
                 sn = clean; save(); connect()
             } catch (e: Exception) {
@@ -173,25 +176,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun connect() {
         if (!isConfigured) return
         busy = true; lastError = null
+        val curSn = sn; val mail = email; val enc = encPassword; val suffix = clientSuffix
+        var uid = userId
         viewModelScope.launch {
             try {
                 // une seule connexion à la fois : deux clients avec le même identifiant s'éjectent l'un l'autre
                 connectLock.withLock { withContext(Dispatchers.IO) {
                     machine?.close(); machine = null
-                    api.deviceSn = sn
+                    api.deviceSn = curSn
                     if (api.token == null) {
                         // reconnexion avec le mot de passe déjà chiffré
-                        reLogin()
+                        reLogin(mail, enc)?.let { uid = it }
                     }
                     val info = api.mqttInfo()
                     log("Serveur MQTT ${info.host}:${info.port}")
-                    val cid = if (clientSuffix) "$userId@cafe" else userId
-                    val m = MachineClient(info, cid, userId, sn, ::log,
+                    val cid = if (suffix) "$uid@cafe" else uid
+                    val m = MachineClient(info, cid, uid, curSn, ::log,
                         onState = { ok -> viewModelScope.launch(Dispatchers.Main) { connected = ok } },
                         onPacket = { t, b -> onPacket(t, b) })
                     machine = m
                     m.connect()
                 } }
+                if (uid != userId) { userId = uid; save() }
                 connected = machine?.isConnected() == true
                 requestStatus()
             } catch (e: Exception) {
@@ -202,24 +208,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun reLogin() {
+    /** À appeler hors du fil principal avec des valeurs déjà lues ; renvoie l'identifiant utilisateur. */
+    private fun reLogin(mail: String, enc: String): String? {
         // On ne stocke jamais le mot de passe en clair : on renvoie la version chiffrée.
         val body = okhttp3.FormBody.Builder()
-            .add("grant_type", "password").add("username", email).add("password", encPassword)
-            .add("email", email).add("nickName", "").add("msgToken", "")
+            .add("grant_type", "password").add("username", mail).add("password", enc)
+            .add("email", mail).add("nickName", "").add("msgToken", "")
             .add("loginType", "0").add("languageCode", "fr").add("appType", "2").build()
         val req = okhttp3.Request.Builder().url(CecotecApi.BASE + "blade-auth/oauth/token")
             .header("Authorization", "Basic c3dvcmQ6c3dvcmRfc2VjcmV0")
             .header("User-Type", "iOS").header("Cloud-Kit-App-Type", "android")
             .post(body).build()
-        okhttp3.OkHttpClient().newCall(req).execute().use { r ->
+        return okhttp3.OkHttpClient().newCall(req).execute().use { r ->
             val txt = r.body?.string() ?: ""
             log("HTTP ${r.code} reconnexion compte")
             val j = runCatching { JSONObject(txt) }.getOrNull() ?: throw IllegalStateException("Reconnexion impossible")
             val t = j.optString("access_token")
             if (t.isEmpty()) throw IllegalStateException("Session expirée : reconnecte-toi dans Réglages")
             api.token = t
-            j.optString("user_id").takeIf { it.isNotEmpty() }?.let { userId = it }
+            j.optString("user_id").takeIf { it.isNotEmpty() }
         }
     }
 
@@ -303,8 +310,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshDevices() {
         viewModelScope.launch {
+            val mail = email; val enc = encPassword
             val list = withContext(Dispatchers.IO) {
-                runCatching { if (api.token == null) reLogin(); api.devices() }
+                runCatching { if (api.token == null) reLogin(mail, enc); api.devices() }
                     .getOrElse { log("Liste des machines : ${it.message}"); emptyList() }
             }
             devices.clear(); devices.addAll(list)
