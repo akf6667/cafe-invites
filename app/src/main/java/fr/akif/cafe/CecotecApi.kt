@@ -157,6 +157,33 @@ class CecotecApi(private val log: (String) -> Unit) {
         )
     }
 
+    /** Associe la machine au compte (comme l'étape 2 du QR code de l'appli officielle). */
+    fun bind(sn: String, userId: String, modelCode: String = "C01"): String {
+        val params = linkedMapOf("modelCode" to modelCode, "deviceSn" to sn, "userId" to userId, "source" to "17")
+        val form = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
+        var (code, body) = exec(headers(Request.Builder().url(BASE + "blade-device/deviceAndUser/binding")).post(form).build())
+        val ok = { b: String -> runCatching { JSONObject(b).let { it.optInt("code") == 200 || it.optBoolean("success") } }.getOrDefault(false) }
+        if (!ok(body)) {
+            val url = (BASE + "blade-device/deviceAndUser/binding").toHttpUrl().newBuilder().apply {
+                params.forEach { (k, v) -> addQueryParameter(k, v) }
+            }.build()
+            val r = exec(headers(Request.Builder().url(url)).post(FormBody.Builder().build()).build())
+            code = r.first; body = r.second
+        }
+        val msg = runCatching { JSONObject(body).optString("msg") }.getOrDefault("")
+        if (!ok(body)) throw IllegalStateException("Association refusée ($code) $msg".trim())
+        return msg
+    }
+
+    /** Lit le contenu du QR code « Connecter l'application » : C01&<sn en base64>…&uuid=… */
+    fun snFromQr(text: String): String? {
+        val t = text.trim()
+        if (!t.contains('&')) return null
+        val part = t.substringAfter('&').substringBefore('\n').substringBefore('&')
+        return runCatching { String(Base64.decode(part, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
+            ?.takeIf { it.matches(Regex("[0-9A-Za-z]{10,}")) }
+    }
+
     fun devices(): List<Device> {
         val result = mutableListOf<Device>()
         // la langue attendue n'est pas certaine : on essaie plusieurs variantes

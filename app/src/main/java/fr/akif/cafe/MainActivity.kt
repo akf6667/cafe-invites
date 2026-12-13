@@ -115,6 +115,10 @@ fun SetupScreen(vm: AppViewModel) {
             OutlinedTextField(manualSn, { manualSn = it }, label = { Text("Numéro de série (SN)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = { vm.chooseDevice(manualSn) }, enabled = manualSn.isNotBlank()) { Text("Utiliser cette machine") }
+            OutlinedButton(onClick = { vm.bindDevice(manualSn) }, enabled = manualSn.isNotBlank() && !vm.busy) {
+                Text("Associer à mon compte puis utiliser")
+            }
+            vm.lastError?.let { Text(it, color = Color(0xFFB00020)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher à nouveau") }
                 val clip = LocalClipboardManager.current
@@ -394,8 +398,9 @@ fun SettingsTab(vm: AppViewModel) {
         Text("Compte : ${vm.email}", fontWeight = FontWeight.Bold)
         Text("Identifiant utilisateur : ${vm.userId}", color = Color.Gray, fontSize = 13.sp)
         OutlinedTextField(sn, { sn = it }, label = { Text("N° de série de la machine") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(onClick = { vm.chooseDevice(sn) }) { Text("Enregistrer et reconnecter") }
+            OutlinedButton(onClick = { vm.bindDevice(sn) }, enabled = !vm.busy) { Text("Associer") }
             OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher mes machines") }
         }
         vm.devices.forEach { d -> Text("• ${d.sn} ${d.name} ${d.model}", Modifier.clickable { sn = d.sn }) }

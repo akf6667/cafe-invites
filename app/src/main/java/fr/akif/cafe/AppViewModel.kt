@@ -142,7 +142,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun chooseDevice(newSn: String) {
-        sn = newSn.trim(); save(); connect()
+        // accepte aussi le texte brut du QR code de la machine
+        val clean = api.snFromQr(newSn) ?: newSn.trim()
+        sn = clean; save(); connect()
+    }
+
+    /** Associe la machine au compte Cecotec, puis s'y connecte. */
+    fun bindDevice(newSn: String) {
+        val clean = api.snFromQr(newSn) ?: newSn.trim()
+        busy = true; lastError = null
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (api.token == null) reLogin()
+                    api.bind(clean, userId)
+                }
+                toast = "Machine associée à ton compte"
+                sn = clean; save(); connect()
+            } catch (e: Exception) {
+                lastError = e.message ?: e.toString()
+                log("Association : $lastError")
+                busy = false
+            }
+        }
     }
 
     fun connect() {
