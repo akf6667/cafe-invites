@@ -24,9 +24,10 @@
 
 ## Funkeys café (JSON compact, clés dans l'ordre)
 - 59 Préparer : {"type":1,"subtype":0,"recipeType":"9","recipeId":"<102..131>","op":0}
-- 48 Contrôle : {"type":1,"subtype":0,"operate":X}
+- 48 Contrôle : {"type":1,"subtype":0,"operate":X} — 0 = démarrer (bouton ▶ de l'écran), 2 = arrêter
+- Séquence d'une boisson : 59 (ouvre l'écran de la boisson) → [56 réglages] → 48 operate 0
 - 52 Changement de paramètres : {"type":1,"menu":..,"param":..,"volume":..}
-- 56 Réglage : {"type":1,"subType":0,"cPowder":..,"cVolume":..,"water":..,"temp":..,"time":..}
+- 56 Réglage : {"type":1,"subType":0,"cPowder":g,"cVolume":ml,"water":ml,"temp":°C,"time":..}
 - 62 Étapes : {"type":1,"subtype":0,"stepSrc":..,"stepDest":..,"op":..}
 - 50 Alerte de page : {"type":1,"page":..,"menu":..,"dialog":..,"op":..}
 - 31 Demande d'état complet : {}
@@ -45,3 +46,8 @@ Pas de capteur de lait → estimation par l'appli.
 
 ## Clé publique RSA (mot de passe)
 MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLO8Q53Z2dlSse9AC/EQSDvihR… (texte complet dans blut/pp.txt, entrée pp+0x29410)
+
+## Vérifié sur la machine (13/12/2026)
+- Serveur MQTT : emqx.cecotecapps.net:1883 ; publication kitchenidea/U/D/<sn> ; la machine répond sur kitchenidea/D/P/<sn>
+- SN = Base64 du 2e champ du QR code « Connecter l'application » (C01&<base64>…&uuid=…)
+- 402 « 账号在其他地方登录 » = compte connecté ailleurs (une seule session par compte)

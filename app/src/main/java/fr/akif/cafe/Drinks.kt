@@ -12,7 +12,25 @@ data class Drink(
     val category: Category,
     val milkMl: Int,
     val coffeeG: Int,
+    /** Réglages par défaut proposés à l'invité (null = non réglable depuis l'appli). */
+    val brew: Brew? = null,
 )
+
+/** Réglages envoyés à la machine (fonction 56), comme les molettes de l'écran de la machine. */
+data class Brew(val powder: Int, val volume: Int, val temp: Int, val water: Int = 0, val time: Int = 0) {
+    fun regulateJson() =
+        "{\"type\":1,\"subType\":0,\"cPowder\":$powder,\"cVolume\":$volume,\"water\":$water,\"temp\":$temp,\"time\":$time}"
+
+    fun toJson(): org.json.JSONObject = org.json.JSONObject()
+        .put("p", powder).put("v", volume).put("t", temp).put("w", water).put("tm", time)
+
+    fun label() = "$powder g · $volume ml · $temp °C"
+
+    companion object {
+        fun fromJson(j: org.json.JSONObject) =
+            Brew(j.optInt("p"), j.optInt("v"), j.optInt("t"), j.optInt("w"), j.optInt("tm"))
+    }
+}
 
 enum class Category(val label: String) {
     CLASSIQUE("Cafés classiques"),
@@ -24,12 +42,12 @@ enum class Category(val label: String) {
 
 object Drinks {
     val all: List<Drink> = listOf(
-        Drink(103, "Espresso", "☕", Category.CLASSIQUE, 0, 9),
-        Drink(108, "Ristretto", "☕", Category.CLASSIQUE, 0, 9),
-        Drink(109, "Lungo", "☕", Category.CLASSIQUE, 0, 10),
+        Drink(103, "Espresso", "☕", Category.CLASSIQUE, 0, 9, Brew(10, 45, 90)),
+        Drink(108, "Ristretto", "☕", Category.CLASSIQUE, 0, 9, Brew(10, 25, 90)),
+        Drink(109, "Lungo", "☕", Category.CLASSIQUE, 0, 10, Brew(10, 110, 90)),
         Drink(102, "Américain", "☕", Category.CLASSIQUE, 0, 10),
-        Drink(112, "Café thermo", "☕", Category.CLASSIQUE, 0, 10),
-        Drink(115, "Cremmaet", "⭐", Category.CLASSIQUE, 0, 10),
+        Drink(112, "Café thermo", "☕", Category.CLASSIQUE, 0, 10, Brew(10, 120, 92)),
+        Drink(115, "Cremmaet", "⭐", Category.CLASSIQUE, 0, 10, Brew(10, 60, 90)),
 
         Drink(104, "Cappuccino", "🥛", Category.LAIT, 100, 9),
         Drink(105, "Latte", "🥛", Category.LAIT, 150, 9),

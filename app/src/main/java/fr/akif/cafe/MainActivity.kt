@@ -140,12 +140,23 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var askPin by remember { mutableStateOf(false) }
     var guestName by remember { mutableStateOf("") }
+    var custom by remember { mutableStateOf(false) }
+    var powder by remember { mutableIntStateOf(10) }
+    var volume by remember { mutableIntStateOf(45) }
+    var temp by remember { mutableIntStateOf(90) }
+    LaunchedEffect(selected) {
+        selected?.brew?.let { powder = it.powder; volume = it.volume; temp = it.temp }
+        custom = false
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().background(Brown).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(Modifier.padding(end = 10.dp).size(48.dp).background(Cream, CircleShape), contentAlignment = Alignment.Center) {
+                AppMark(42.dp)
+            }
             Column(Modifier.weight(1f)) {
                 Text("Bienvenue !", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text("Choisissez votre boisson", color = Color(0xFFFFE0B2), fontSize = 16.sp)
@@ -171,7 +182,7 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
             items(list) { d ->
                 val ok = vm.available(d)
                 Card(
-                    Modifier.fillMaxWidth().height(140.dp).alpha(if (ok) 1f else 0.4f)
+                    Modifier.fillMaxWidth().height(170.dp).alpha(if (ok) 1f else 0.4f)
                         .clickable(enabled = ok) { selected = d },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -179,8 +190,8 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        Text(d.emoji, fontSize = 40.sp)
-                        Text(d.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 17.sp)
+                        DrinkIcon(d, 96.dp)
+                        Text(d.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 16.sp, color = Brown)
                         if (!ok) Text("Épuisé pour l'instant", fontSize = 12.sp, color = Color.Gray)
                     }
                 }
@@ -191,16 +202,32 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
     selected?.let { d ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text("${d.emoji} ${d.name}") },
+            icon = { DrinkIcon(d, 110.dp) },
+            title = { Text(d.name, color = Brown) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(guestName, { guestName = it }, label = { Text("Votre prénom") }, singleLine = true)
+                    d.brew?.let { def ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Personnaliser", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Switch(custom, { custom = it })
+                        }
+                        if (custom) {
+                            BrewSlider("Café moulu", powder, 7f..14f, 6, "g") { powder = it }
+                            BrewSlider("Quantité", volume, 20f..240f, 43, "ml") { volume = it }
+                            BrewSlider("Température", temp, 85f..96f, 10, "°C") { temp = it }
+                            TextButton(onClick = { powder = def.powder; volume = def.volume; temp = def.temp }) {
+                                Text("Réglages d'origine (${def.label()})")
+                            }
+                        }
+                    }
                     if (vm.autoSend) Text("Placez une tasse sous la machine : la boisson démarre tout de suite.")
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.placeOrder(guestName, d)
+                    val brew = if (custom && d.brew != null) d.brew.copy(powder = powder, volume = volume, temp = temp) else null
+                    vm.placeOrder(guestName, d, brew)
                     confirm = "Merci ${guestName.ifBlank { "" }} ! Votre ${d.name} " +
                         if (vm.autoSend) "est en préparation ☕" else "a été transmis à l'hôte ☕"
                     selected = null
@@ -280,15 +307,22 @@ fun OrdersTab(vm: AppViewModel) {
                 Switch(vm.autoSend, { vm.autoSend = it; vm.saveSettings() })
             }
         }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.startBrew() }, enabled = vm.connected) { Text("▶ Démarrer") }
+                OutlinedButton(onClick = { vm.stopBrew() }, enabled = vm.connected) { Text("■ Arrêter") }
+            }
+        }
         item { Text("À préparer (${pending.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
         if (pending.isEmpty()) item { Text("Aucune commande en attente.", color = Color.Gray) }
         items(pending, key = { it.id }) { o ->
             val d = Drinks.byId(o.drinkId)
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${d?.emoji} ${d?.name}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${o.guest} • ${hm.format(Date(o.time))}", color = Color.Gray)
+                    d?.let { DrinkIcon(it, 52.dp) }
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text("${d?.name}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("${o.guest} • ${hm.format(Date(o.time))}" + (o.brew?.let { " • ${it.label()}" } ?: ""), color = Color.Gray)
                     }
                     TextButton(onClick = { vm.cancelOrder(o) }) { Text("Annuler") }
                     Button(onClick = { vm.sendOrder(o) }, enabled = vm.connected) { Text("Envoyer") }
@@ -375,7 +409,8 @@ fun RecapTab(vm: AppViewModel) {
         items(rows) { (id, n) ->
             val d = Drinks.byId(id)
             Row(Modifier.fillMaxWidth()) {
-                Text("${d?.emoji} ${d?.name ?: id}", Modifier.weight(1f), fontSize = 18.sp)
+                d?.let { DrinkIcon(it, 40.dp) }
+                Text("${d?.name ?: id}", Modifier.weight(1f).padding(start = 8.dp), fontSize = 18.sp)
                 Text("× $n", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
         }
@@ -444,5 +479,16 @@ fun LogTab(vm: AppViewModel) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.logs) { l -> Text(l, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp)) }
         }
+    }
+}
+
+@Composable
+fun BrewSlider(label: String, value: Int, range: ClosedFloatingPointRange<Float>, steps: Int, unit: String, onChange: (Int) -> Unit) {
+    Column {
+        Row {
+            Text(label, Modifier.weight(1f))
+            Text("$value $unit", fontWeight = FontWeight.Bold, color = Brown)
+        }
+        Slider(value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = range, steps = steps)
     }
 }

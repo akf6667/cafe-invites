@@ -30,6 +30,8 @@ data class Order(
     val time: Long,
     val status: OrderStatus,
     val note: String = "",
+    /** Réglages personnalisés (null = réglages de la machine). */
+    val brew: Brew? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -106,7 +108,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val arr = JSONArray()
         orders.takeLast(300).forEach {
             arr.put(JSONObject().put("id", it.id).put("guest", it.guest).put("drink", it.drinkId)
-                .put("time", it.time).put("status", it.status.name).put("note", it.note))
+                .put("time", it.time).put("status", it.status.name).put("note", it.note)
+                .apply { it.brew?.let { b -> put("brew", b.toJson()) } })
         }
         val s = JSONObject()
         served.forEach { (k, v) -> s.put(k.toString(), v) }
@@ -119,7 +122,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 orders += Order(o.getString("id"), o.optString("guest"), o.getInt("drink"), o.getLong("time"),
-                    OrderStatus.valueOf(o.getString("status")), o.optString("note"))
+                    OrderStatus.valueOf(o.getString("status")), o.optString("note"),
+                    o.optJSONObject("brew")?.let { Brew.fromJson(it) })
             }
             val s = JSONObject(prefs.getString("served", "{}") ?: "{}")
             s.keys().forEach { k -> served[k.toInt()] = s.getInt(k) }
@@ -269,9 +273,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun cookJson(drinkId: Int) =
         "{\"type\":1,\"subtype\":0,\"recipeType\":\"9\",\"recipeId\":\"$drinkId\",\"op\":0}"
 
-    fun placeOrder(guest: String, drink: Drink) {
+    fun placeOrder(guest: String, drink: Drink, brew: Brew? = null) {
         val o = Order(UUID.randomUUID().toString(), guest.trim().ifEmpty { "Invité" }, drink.id,
-            System.currentTimeMillis(), OrderStatus.EN_ATTENTE)
+            System.currentTimeMillis(), OrderStatus.EN_ATTENTE, brew = brew)
         orders.add(o); saveOrders()
         if (autoSend) sendOrder(o)
     }
@@ -279,6 +283,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun sendOrder(o: Order) {
         val drink = Drinks.byId(o.drinkId) ?: return
         sendJson(Packet.FK_COOK, cookJson(drink.id)) { ok, err ->
+            if (ok) viewModelScope.launch {
+                // la machine ouvre l'écran de la boisson : on applique les réglages puis on appuie sur ▶
+                kotlinx.coroutines.delay(1800)
+                o.brew?.let { b ->
+                    sendJson(Packet.FK_ARG_REGULATE, b.regulateJson())
+                    kotlinx.coroutines.delay(900)
+                }
+                startBrew()
+            }
             val i = orders.indexOfFirst { it.id == o.id }
             if (i >= 0) orders[i] = o.copy(status = if (ok) OrderStatus.ENVOYEE else OrderStatus.ERREUR, note = err ?: "")
             if (ok) {
@@ -292,6 +305,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             saveOrders()
         }
     }
+
+    /** Équivaut au bouton ▶ de la machine. */
+    fun startBrew() = sendJson(Packet.FK_CONTROL, "{\"type\":1,\"subtype\":0,\"operate\":0}")
+    /** Arrête la préparation en cours. */
+    fun stopBrew() = sendJson(Packet.FK_CONTROL, "{\"type\":1,\"subtype\":0,\"operate\":2}")
 
     fun cancelOrder(o: Order) {
         val i = orders.indexOfFirst { it.id == o.id }
