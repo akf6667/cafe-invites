@@ -67,7 +67,24 @@ class CecotecApi(private val log: (String) -> Unit) {
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun exec(req: Request): Pair<Int, String> {
+    /** Appelé quand le serveur signale que le compte s'est connecté ailleurs (code 402). Doit renouveler [token]. */
+    var onKicked: (() -> Unit)? = null
+
+    private fun exec(req: Request, retried: Boolean = false): Pair<Int, String> {
+        val res = execOnce(req)
+        if (!retried && res.second.contains("\"code\":402") && onKicked != null &&
+            !req.url.encodedPath.contains("oauth/token")) {
+            log("Session remplacée par une autre appli : reconnexion automatique")
+            runCatching { onKicked?.invoke() }.onFailure { log("Reconnexion impossible : ${it.message}") }
+            // on rejoue la requête avec le nouveau jeton
+            val b = req.newBuilder()
+            token?.let { b.header("blade-auth", "bearer $it") }
+            return exec(b.build(), true)
+        }
+        return res
+    }
+
+    private fun execOnce(req: Request): Pair<Int, String> {
         http.newCall(req).execute().use { r ->
             val body = r.body?.string() ?: ""
             val safe = body.replace(Regex("\"(access_token|refresh_token|snail|waiting)\"\\s*:\\s*\"[^\"]*\""), "\"$1\":\"***\"")

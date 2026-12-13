@@ -78,12 +78,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val isConfigured get() = email.isNotEmpty() && encPassword.isNotEmpty() && sn.isNotEmpty()
 
+    // copies simples (hors état Compose) pour la reconnexion depuis un fil d'arrière-plan
+    @Volatile private var credMail = prefs.getString("email", "") ?: ""
+    @Volatile private var credEnc = prefs.getString("encPassword", "") ?: ""
+
     init {
+        api.onKicked = { reLogin(credMail, credEnc) }
         loadOrders()
         if (isConfigured) connect()
     }
 
     private fun save() {
+        credMail = email; credEnc = encPassword
         prefs.edit()
             .putString("email", email).putString("encPassword", encPassword)
             .putString("userId", userId).putString("sn", sn).putString("pin", hostPin)
