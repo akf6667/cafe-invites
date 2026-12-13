@@ -115,6 +115,14 @@ fun SetupScreen(vm: AppViewModel) {
             OutlinedTextField(manualSn, { manualSn = it }, label = { Text("Numéro de série (SN)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = { vm.chooseDevice(manualSn) }, enabled = manualSn.isNotBlank()) { Text("Utiliser cette machine") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher à nouveau") }
+                val clip = LocalClipboardManager.current
+                OutlinedButton(onClick = { clip.setText(AnnotatedString(vm.logs.joinToString("\n"))); vm.toast = "Journal copié" }) {
+                    Text("Copier le journal")
+                }
+            }
+            vm.logs.take(6).forEach { Text(it.take(600), fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
         }
     }
 }

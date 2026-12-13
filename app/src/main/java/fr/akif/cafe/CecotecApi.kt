@@ -68,7 +68,8 @@ class CecotecApi(private val log: (String) -> Unit) {
     private fun exec(req: Request): Pair<Int, String> {
         http.newCall(req).execute().use { r ->
             val body = r.body?.string() ?: ""
-            log("HTTP ${r.code} ${req.method} ${req.url.encodedPath}\n${body.take(1500)}")
+            val safe = body.replace(Regex("\"(access_token|refresh_token|snail|waiting)\"\\s*:\\s*\"[^\"]*\""), "\"$1\":\"***\"")
+            log("HTTP ${r.code} ${req.method} ${req.url.encodedPath}?${req.url.encodedQuery ?: ""}\n${safe.take(1500)}")
             return r.code to body
         }
     }
@@ -148,12 +149,20 @@ class CecotecApi(private val log: (String) -> Unit) {
     }
 
     fun devices(): List<Device> {
-        val url = (BASE + "blade-device/device/deviceBaseInfo").toHttpUrl().newBuilder()
-            .addQueryParameter("sourceType", "1")
-            .addQueryParameter("code", "fr")
-            .build()
-        val (_, body) = exec(headers(Request.Builder().url(url)).get().build())
         val result = mutableListOf<Device>()
+        // la langue attendue n'est pas certaine : on essaie plusieurs variantes
+        for (code in listOf("fr", "fr_FR", "en", "es", "")) {
+            val ub = (BASE + "blade-device/device/deviceBaseInfo").toHttpUrl().newBuilder()
+                .addQueryParameter("sourceType", "1")
+            if (code.isNotEmpty()) ub.addQueryParameter("code", code)
+            val body = runCatching { exec(headers(Request.Builder().url(ub.build())).get().build()).second }.getOrDefault("")
+            parseDevices(body, result)
+            if (result.isNotEmpty()) break
+        }
+        return result.distinctBy { it.sn }
+    }
+
+    private fun parseDevices(body: String, result: MutableList<Device>) {
         fun walk(any: Any?) {
             when (any) {
                 is JSONArray -> for (i in 0 until any.length()) walk(any.opt(i))
@@ -173,6 +182,5 @@ class CecotecApi(private val log: (String) -> Unit) {
             }
         }
         walk(runCatching { JSONObject(body) }.getOrNull())
-        return result.distinctBy { it.sn }
     }
 }
