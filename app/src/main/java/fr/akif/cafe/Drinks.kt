@@ -20,7 +20,7 @@ data class Drink(
 data class Brew(val powder: Int, val volume: Int, val temp: Int, val water: Int = 0, val time: Int = 0) {
     /** Valeurs bornées aux limites de la machine (température max 95 °C). */
     fun regulateJson(): String {
-        val t = temp.coerceIn(85, 95); val p = powder.coerceIn(8, 14); val v = volume.coerceIn(30, 240)
+        val t = temp.coerceIn(85, 95); val p = powder.coerceIn(7, 14); val v = volume.coerceIn(30, 240)
         return "{\"type\":1,\"subType\":0,\"cPowder\":$p,\"cVolume\":$v,\"water\":$water,\"temp\":$t,\"time\":$time}"
     }
 
