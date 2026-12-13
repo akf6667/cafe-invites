@@ -184,7 +184,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .add("loginType", "0").add("languageCode", "fr").add("appType", "2").build()
         val req = okhttp3.Request.Builder().url(CecotecApi.BASE + "blade-auth/oauth/token")
             .header("Authorization", "Basic c3dvcmQ6c3dvcmRfc2VjcmV0")
-            .header("User-Type", "app").header("Cloud-Kit-App-Type", "android")
+            .header("User-Type", "iOS").header("Cloud-Kit-App-Type", "android")
             .post(body).build()
         okhttp3.OkHttpClient().newCall(req).execute().use { r ->
             val txt = r.body?.string() ?: ""

@@ -39,7 +39,7 @@ class CecotecApi(private val log: (String) -> Unit) {
 
     private fun headers(b: Request.Builder): Request.Builder {
         b.header("Authorization", BASIC)
-        b.header("User-Type", "app")
+        b.header("User-Type", "iOS")
         b.header("Cloud-Kit-App-Language", "fr")
         b.header("Cloud-Kit-App-Type", "android")
         b.header("Cloud-Kit-Cur-App-Version", "1.1.1")
