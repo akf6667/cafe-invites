@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +49,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val api = CecotecApi(::log)
     private var machine: MachineClient? = null
+    private val connectLock = Mutex()
 
     // --- Réglages / compte ---
     var email by mutableStateOf(prefs.getString("email", "") ?: "")
@@ -172,7 +175,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         busy = true; lastError = null
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                // une seule connexion à la fois : deux clients avec le même identifiant s'éjectent l'un l'autre
+                connectLock.withLock { withContext(Dispatchers.IO) {
                     machine?.close(); machine = null
                     api.deviceSn = sn
                     if (api.token == null) {
@@ -185,9 +189,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val m = MachineClient(info, cid, userId, sn, ::log,
                         onState = { ok -> viewModelScope.launch(Dispatchers.Main) { connected = ok } },
                         onPacket = { t, b -> onPacket(t, b) })
-                    m.connect()
                     machine = m
-                }
+                    m.connect()
+                } }
                 connected = machine?.isConnected() == true
                 requestStatus()
             } catch (e: Exception) {

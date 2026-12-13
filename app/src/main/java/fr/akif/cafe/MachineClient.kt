@@ -42,7 +42,7 @@ class MachineClient(
                 Thread { subscribeAll(c) }.start()
             }
             override fun connectionLost(cause: Throwable?) {
-                log("MQTT connexion perdue : ${cause?.message}")
+                log("MQTT connexion perdue : ${cause?.message} (code ${(cause as? org.eclipse.paho.client.mqttv3.MqttException)?.reasonCode}) ${cause?.cause?.message ?: ""}")
                 onState(false)
             }
             override fun messageArrived(topic: String, message: MqttMessage) {

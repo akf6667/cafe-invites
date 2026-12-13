@@ -2,6 +2,8 @@ package fr.akif.cafe
 
 import android.util.Base64
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -160,14 +162,16 @@ class CecotecApi(private val log: (String) -> Unit) {
     /** Associe la machine au compte (comme l'étape 2 du QR code de l'appli officielle). */
     fun bind(sn: String, userId: String, modelCode: String = "C01"): String {
         val params = linkedMapOf("modelCode" to modelCode, "deviceSn" to sn, "userId" to userId, "source" to "17")
-        val form = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
-        var (code, body) = exec(headers(Request.Builder().url(BASE + "blade-device/deviceAndUser/binding")).post(form).build())
+        // le serveur exige du JSON pour cet appel
+        val json = JSONObject().apply { params.forEach { (k, v) -> put(k, v) } }.toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        var (code, body) = exec(headers(Request.Builder().url(BASE + "blade-device/deviceAndUser/binding")).post(json).build())
         val ok = { b: String -> runCatching { JSONObject(b).let { it.optInt("code") == 200 || it.optBoolean("success") } }.getOrDefault(false) }
         if (!ok(body)) {
             val url = (BASE + "blade-device/deviceAndUser/binding").toHttpUrl().newBuilder().apply {
                 params.forEach { (k, v) -> addQueryParameter(k, v) }
             }.build()
-            val r = exec(headers(Request.Builder().url(url)).post(FormBody.Builder().build()).build())
+            val r = exec(headers(Request.Builder().url(url)).post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build())
             code = r.first; body = r.second
         }
         val msg = runCatching { JSONObject(body).optString("msg") }.getOrDefault("")
