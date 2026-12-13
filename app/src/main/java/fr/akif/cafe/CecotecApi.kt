@@ -125,13 +125,22 @@ class CecotecApi(private val log: (String) -> Unit) {
             .addQueryParameter("protocol", "0")
             .addQueryParameter("serviceType", "0")
             .build()
-        val (_, body) = exec(headers(Request.Builder().url(url)).get().build())
-        val root = JSONObject(body)
-        val dataAny = root.opt("data")
+        val (httpCode, body) = exec(headers(Request.Builder().url(url)).get().build())
+        val root = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+        var dataAny: Any? = root.opt("data")
+        if (dataAny is String) {
+            dataAny = runCatching { JSONObject(dataAny as String) }.getOrNull()
+                ?: runCatching { JSONArray(dataAny as String) }.getOrNull()
+        }
+        if (dataAny == null && root.has("serviceList")) dataAny = root
         val d: JSONObject = when (dataAny) {
             is JSONObject -> dataAny
-            is JSONArray -> dataAny.getJSONObject(0)
-            else -> throw IllegalStateException("Réponse MQTT inattendue : ${root.optString("msg")}")
+            is JSONArray -> if (dataAny.length() > 0) dataAny.getJSONObject(0) else
+                throw IllegalStateException("Aucun serveur MQTT renvoyé (HTTP $httpCode) : ${body.take(200)}")
+            else -> throw IllegalStateException(
+                "Réponse MQTT inattendue (HTTP $httpCode, code ${root.optString("code")}) ${root.optString("msg")} : ${
+                    body.replace(Regex("\"(snail|waiting)\"\\s*:\\s*\"[^\"]*\""), "\"$1\":\"***\"").take(250)
+                }")
         }
         val hostAny = d.opt("serviceList")
         val host = when (hostAny) {
