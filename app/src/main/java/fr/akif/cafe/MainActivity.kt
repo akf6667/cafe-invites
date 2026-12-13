@@ -213,9 +213,9 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
                             Switch(custom, { custom = it })
                         }
                         if (custom) {
-                            BrewSlider("Café moulu", powder, 7f..14f, 6, "g") { powder = it }
-                            BrewSlider("Quantité", volume, 20f..240f, 43, "ml") { volume = it }
-                            BrewSlider("Température", temp, 85f..96f, 10, "°C") { temp = it }
+                            BrewSlider("Café moulu", powder, 8f..14f, 5, "g") { powder = it }
+                            BrewSlider("Quantité", volume, 30f..240f, 41, "ml") { volume = it }
+                            BrewSlider("Température", temp, 85f..95f, 9, "°C") { temp = it }
                             TextButton(onClick = { powder = def.powder; volume = def.volume; temp = def.temp }) {
                                 Text("Réglages d'origine (${def.label()})")
                             }

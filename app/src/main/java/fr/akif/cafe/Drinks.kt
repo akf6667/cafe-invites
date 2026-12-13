@@ -18,8 +18,11 @@ data class Drink(
 
 /** Réglages envoyés à la machine (fonction 56), comme les molettes de l'écran de la machine. */
 data class Brew(val powder: Int, val volume: Int, val temp: Int, val water: Int = 0, val time: Int = 0) {
-    fun regulateJson() =
-        "{\"type\":1,\"subType\":0,\"cPowder\":$powder,\"cVolume\":$volume,\"water\":$water,\"temp\":$temp,\"time\":$time}"
+    /** Valeurs bornées aux limites de la machine (température max 95 °C). */
+    fun regulateJson(): String {
+        val t = temp.coerceIn(85, 95); val p = powder.coerceIn(8, 14); val v = volume.coerceIn(30, 240)
+        return "{\"type\":1,\"subType\":0,\"cPowder\":$p,\"cVolume\":$v,\"water\":$water,\"temp\":$t,\"time\":$time}"
+    }
 
     fun toJson(): org.json.JSONObject = org.json.JSONObject()
         .put("p", powder).put("v", volume).put("t", temp).put("w", water).put("tm", time)
