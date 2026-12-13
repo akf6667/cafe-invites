@@ -1,0 +1,174 @@
+package fr.akif.cafe
+
+import android.util.Base64
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+
+/** Accès au serveur Cecotec / KitchenIdea (plateforme BladeX). */
+class CecotecApi(private val log: (String) -> Unit) {
+
+    companion object {
+        const val BASE = "https://product.kitchenidea.org/api/"
+        private const val BASIC = "Basic c3dvcmQ6c3dvcmRfc2VjcmV0"
+        private const val PUBLIC_KEY =
+            "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLO8Q53Z2dlSse9AC/EQSDvihR" +
+            "Gl7t3B4XVVymgY5quz+zIKibzm0P7xBVSose8trkou3rybMND2m3P2AueqH6oWTC" +
+            "TC9aJNIkKjDQ8HHAQk9fnU7ZHpoJv5QD8k3gaqEJrTnYkPVZKDW2u66yN6ftNHTc" +
+            "abZCqviBYwECcCamzwIDAQAB"
+    }
+
+    data class Session(val token: String, val userId: String, val raw: String)
+    data class MqttInfo(val host: String, val port: Int, val user: String, val pass: String, val raw: String)
+    data class Device(val sn: String, val name: String, val model: String, val online: Boolean?)
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    var token: String? = null
+    var deviceSn: String = ""
+
+    private fun headers(b: Request.Builder): Request.Builder {
+        b.header("Authorization", BASIC)
+        b.header("User-Type", "app")
+        b.header("Cloud-Kit-App-Language", "fr")
+        b.header("Cloud-Kit-App-Type", "android")
+        b.header("Cloud-Kit-Cur-App-Version", "1.1.1")
+        b.header("Cloud-Kit-Cur-Device-Sn", deviceSn)
+        token?.let { b.header("blade-auth", "bearer $it") }
+        return b
+    }
+
+    /** Chiffre le mot de passe comme l'appli officielle : RSA PKCS#1, blocs de 117 octets, Base64. */
+    fun encryptPassword(password: String): String {
+        val key = KeyFactory.getInstance("RSA")
+            .generatePublic(X509EncodedKeySpec(Base64.decode(PUBLIC_KEY, Base64.DEFAULT)))
+        val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        val input = password.toByteArray(Charsets.UTF_8)
+        val out = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < input.size) {
+            val n = minOf(117, input.size - i)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            out.write(cipher.doFinal(input, i, n))
+            i += n
+        }
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun exec(req: Request): Pair<Int, String> {
+        http.newCall(req).execute().use { r ->
+            val body = r.body?.string() ?: ""
+            log("HTTP ${r.code} ${req.method} ${req.url.encodedPath}\n${body.take(1500)}")
+            return r.code to body
+        }
+    }
+
+    fun login(email: String, password: String): Session {
+        val enc = encryptPassword(password)
+        val params = linkedMapOf(
+            "grant_type" to "password",
+            "username" to email,
+            "password" to enc,
+            "email" to email,
+            "nickName" to "",
+            "msgToken" to "",
+            "loginType" to "0",
+            "languageCode" to "fr",
+            "appType" to "2",
+        )
+        // 1er essai : formulaire
+        val form = FormBody.Builder().apply { params.forEach { (k, v) -> add(k, v) } }.build()
+        var (code, body) = exec(headers(Request.Builder().url(BASE + "blade-auth/oauth/token")).post(form).build())
+        var s = parseSession(body)
+        if (s == null) {
+            // 2e essai : paramètres dans l'URL (variante BladeX)
+            val url = (BASE + "blade-auth/oauth/token").toHttpUrl().newBuilder().apply {
+                params.forEach { (k, v) -> addQueryParameter(k, v) }
+            }.build()
+            val r2 = exec(headers(Request.Builder().url(url)).post(FormBody.Builder().build()).build())
+            code = r2.first; body = r2.second
+            s = parseSession(body)
+        }
+        if (s == null) {
+            val msg = runCatching {
+                val j = JSONObject(body)
+                j.optString("error_description").ifEmpty { j.optString("msg") }
+            }.getOrNull()
+            throw IllegalStateException("Connexion refusée ($code) ${msg ?: ""}".trim())
+        }
+        token = s.token
+        return s
+    }
+
+    private fun parseSession(body: String): Session? = runCatching {
+        var j = JSONObject(body)
+        if (j.has("data") && j.opt("data") is JSONObject) j = j.getJSONObject("data")
+        val t = j.optString("access_token").ifEmpty { j.optString("accessToken") }
+        if (t.isEmpty()) return null
+        val uid = j.optString("user_id").ifEmpty { j.optString("userId") }.ifEmpty { j.optString("id") }
+        Session(t, uid, body)
+    }.getOrNull()
+
+    fun mqttInfo(): MqttInfo {
+        val url = (BASE + "blade-baseservice/serviceConfig/snailWaiting").toHttpUrl().newBuilder()
+            .addQueryParameter("protocol", "0")
+            .addQueryParameter("serviceType", "0")
+            .build()
+        val (_, body) = exec(headers(Request.Builder().url(url)).get().build())
+        val root = JSONObject(body)
+        val dataAny = root.opt("data")
+        val d: JSONObject = when (dataAny) {
+            is JSONObject -> dataAny
+            is JSONArray -> dataAny.getJSONObject(0)
+            else -> throw IllegalStateException("Réponse MQTT inattendue : ${root.optString("msg")}")
+        }
+        val hostAny = d.opt("serviceList")
+        val host = when (hostAny) {
+            is JSONArray -> hostAny.optString(0)
+            else -> d.optString("serviceList")
+        }.removePrefix("tcp://").removePrefix("ssl://").removePrefix("mqtt://")
+        fun b64(s: String) = runCatching { String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(s)
+        return MqttInfo(
+            host = host.substringBefore(':'),
+            port = d.optString("servicePort").toIntOrNull() ?: host.substringAfter(':', "1883").toIntOrNull() ?: 1883,
+            user = b64(d.optString("snail")),
+            pass = b64(d.optString("waiting")),
+            raw = body,
+        )
+    }
+
+    fun devices(): List<Device> {
+        val (_, body) = exec(headers(Request.Builder().url(BASE + "blade-device/device/deviceBaseInfo")).get().build())
+        val result = mutableListOf<Device>()
+        fun walk(any: Any?) {
+            when (any) {
+                is JSONArray -> for (i in 0 until any.length()) walk(any.opt(i))
+                is JSONObject -> {
+                    val sn = any.optString("sn").ifEmpty { any.optString("deviceSn") }
+                    if (sn.isNotEmpty() && sn != "null") {
+                        result += Device(
+                            sn = sn,
+                            name = any.optString("nickName").ifEmpty { any.optString("modleName") },
+                            model = any.optString("modleCode").ifEmpty { any.optString("productType") },
+                            online = if (any.has("isOnline")) any.optString("isOnline").let { it == "1" || it == "true" } else null,
+                        )
+                    } else {
+                        any.keys().forEach { k -> walk(any.opt(k)) }
+                    }
+                }
+            }
+        }
+        walk(runCatching { JSONObject(body) }.getOrNull())
+        return result.distinctBy { it.sn }
+    }
+}
