@@ -84,49 +84,66 @@ fun SetupScreen(vm: AppViewModel) {
     var mail by remember { mutableStateOf(vm.email) }
     var pass by remember { mutableStateOf("") }
     var manualSn by remember { mutableStateOf(vm.sn) }
+    var advanced by remember { mutableStateOf(false) }
+    val loggedIn = vm.encPassword.isNotEmpty()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("☕ Café Invités", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Brown)
-        Text("Connecte-toi avec ton compte Cecotec (le même que dans l'appli Compactccino Connected).")
-        OutlinedTextField(mail, { mail = it }, label = { Text("E-mail Cecotec") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(pass, { pass = it }, label = { Text("Mot de passe") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        Button(onClick = { vm.login(mail, pass) }, enabled = !vm.busy && mail.isNotBlank() && pass.isNotBlank()) {
-            Text(if (vm.busy) "Connexion…" else "Se connecter")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppMark(56.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("Café Invités", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Brown)
         }
-        vm.lastError?.let { Text(it, color = Color(0xFFB00020)) }
 
-        if (vm.encPassword.isNotEmpty()) {
-            Divider()
-            Text("Choisis ta machine", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            if (vm.devices.isEmpty()) Text("Aucune machine trouvée automatiquement. Saisis son numéro de série (visible dans l'appli Cecotec ou sous la machine).")
-            vm.devices.forEach { d ->
-                Card(Modifier.fillMaxWidth().clickable { vm.chooseDevice(d.sn) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(d.name.ifEmpty { "Compactccino" }, fontWeight = FontWeight.Bold)
-                        Text("N° ${d.sn}  ${d.model}  ${if (d.online == true) "• en ligne" else ""}")
+        if (!loggedIn) {
+            Text("1. Connecte-toi avec ton compte Cecotec", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Le même e-mail et mot de passe que dans l'appli Compactccino Connected.", color = Color.Gray)
+            OutlinedTextField(mail, { mail = it }, label = { Text("E-mail Cecotec") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(pass, { pass = it }, label = { Text("Mot de passe") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+            Button(onClick = { vm.login(mail, pass) }, enabled = !vm.busy && mail.isNotBlank() && pass.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()) {
+                Text(if (vm.busy) "Connexion…" else "Se connecter")
+            }
+        } else {
+            Text("Connecté : ${vm.email}", color = Color.Gray)
+            Text("2. Choisis ta machine à café", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Card(
+                Modifier.fillMaxWidth().clickable(enabled = !vm.busy) { vm.chooseModel("C01") },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(3.dp)
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DrinkIcon(Drinks.byId(103)!!, 72.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Cremmaet", color = Color.Gray, fontSize = 14.sp)
+                        Text("Compactccino Connected", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brown)
+                        Text(if (vm.busy) "Connexion à la machine…" else "Touche pour l'utiliser", fontSize = 13.sp, color = Caramel)
                     }
                 }
             }
-            OutlinedTextField(manualSn, { manualSn = it }, label = { Text("Numéro de série (SN)") },
+            TextButton(onClick = { vm.logout() }) { Text("Changer de compte") }
+        }
+        vm.lastError?.let { Text(it, color = Color(0xFFB00020)) }
+
+        // Options avancées : numéro de série, association, journal
+        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Masquer les options avancées" else "Options avancées") }
+        if (advanced) {
+            OutlinedTextField(manualSn, { manualSn = it }, label = { Text("Numéro de série ou texte du QR code") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { vm.chooseDevice(manualSn) }, enabled = manualSn.isNotBlank()) { Text("Utiliser cette machine") }
-            OutlinedButton(onClick = { vm.bindDevice(manualSn) }, enabled = manualSn.isNotBlank() && !vm.busy) {
-                Text("Associer à mon compte puis utiliser")
-            }
-            vm.lastError?.let { Text(it, color = Color(0xFFB00020)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher à nouveau") }
-                val clip = LocalClipboardManager.current
-                OutlinedButton(onClick = { clip.setText(AnnotatedString(vm.logs.joinToString("\n"))); vm.toast = "Journal copié" }) {
-                    Text("Copier le journal")
-                }
+                OutlinedButton(onClick = { vm.chooseDevice(manualSn) }, enabled = manualSn.isNotBlank()) { Text("Utiliser") }
+                OutlinedButton(onClick = { vm.bindDevice(manualSn) }, enabled = manualSn.isNotBlank() && !vm.busy) { Text("Associer") }
             }
-            vm.logs.take(6).forEach { Text(it.take(600), fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+            val clip = LocalClipboardManager.current
+            OutlinedButton(onClick = { clip.setText(AnnotatedString(vm.logs.joinToString("\n"))); vm.toast = "Journal copié" }) {
+                Text("Copier le journal")
+            }
+            vm.logs.take(6).forEach { Text(it.take(400), fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
         }
     }
 }
@@ -431,14 +448,26 @@ fun SettingsTab(vm: AppViewModel) {
     var pin by remember { mutableStateOf(vm.hostPin) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Compte : ${vm.email}", fontWeight = FontWeight.Bold)
-        Text("Identifiant utilisateur : ${vm.userId}", color = Color.Gray, fontSize = 13.sp)
-        OutlinedTextField(sn, { sn = it }, label = { Text("N° de série de la machine") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = { vm.chooseDevice(sn) }) { Text("Enregistrer et reconnecter") }
-            OutlinedButton(onClick = { vm.bindDevice(sn) }, enabled = !vm.busy) { Text("Associer") }
-            OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher mes machines") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DrinkIcon(Drinks.byId(103)!!, 48.dp)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text("Cremmaet Compactccino Connected", fontWeight = FontWeight.SemiBold)
+                Text(if (vm.connected) "Connectée" else "Déconnectée", color = if (vm.connected) Color(0xFF43A047) else Color.Gray, fontSize = 13.sp)
+            }
+            OutlinedButton(onClick = { vm.connect() }, enabled = !vm.busy) { Text("Reconnecter") }
         }
-        vm.devices.forEach { d -> Text("• ${d.sn} ${d.name} ${d.model}", Modifier.clickable { sn = d.sn }) }
+        var advanced by remember { mutableStateOf(false) }
+        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Masquer les options avancées" else "Options avancées") }
+        if (advanced) {
+            Text("Identifiant utilisateur : ${vm.userId}", color = Color.Gray, fontSize = 13.sp)
+            OutlinedTextField(sn, { sn = it }, label = { Text("N° de série de la machine") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(onClick = { vm.chooseDevice(sn) }) { Text("Enregistrer et reconnecter") }
+                OutlinedButton(onClick = { vm.bindDevice(sn) }, enabled = !vm.busy) { Text("Associer") }
+                OutlinedButton(onClick = { vm.refreshDevices() }) { Text("Chercher mes machines") }
+            }
+            vm.devices.forEach { d -> Text("• ${d.sn} ${d.name} ${d.model}", Modifier.clickable { sn = d.sn }) }
+        }
         Divider()
         OutlinedTextField(pin, { if (it.length <= 8) pin = it }, label = { Text("Code PIN de l'espace hôte") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))

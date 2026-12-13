@@ -34,6 +34,9 @@ data class Order(
     val brew: Brew? = null,
 )
 
+/** Compactccino Connected de la maison (lue sur le QR code « Connecter l'application »). */
+const val HOME_SN = "6cd63C019b514f40a3ad2025020715715000020285"
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("cafe", Context.MODE_PRIVATE)
@@ -158,7 +161,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseDevice(newSn: String) {
         // accepte aussi le texte brut du QR code de la machine
         val clean = api.snFromQr(newSn) ?: newSn.trim()
-        sn = clean; save(); connect()
+        sn = clean; prefs.edit().putString("knownSn", clean).apply(); save(); connect()
+    }
+
+    /**
+     * Choix par modèle : l'appli retrouve seule le numéro de série
+     * (liste du compte, sinon dernière machine utilisée, sinon la machine de la maison).
+     */
+    fun chooseModel(model: String) {
+        busy = true; lastError = null
+        val mail = email; val enc = encPassword
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching { if (api.token == null) reLogin(mail, enc); api.devices() }.getOrElse { emptyList() }
+            }
+            devices.clear(); devices.addAll(list)
+            val found = list.firstOrNull { it.model.startsWith(model) || it.sn.contains(model) }?.sn
+                ?: prefs.getString("knownSn", null)?.takeIf { it.isNotBlank() }
+                ?: HOME_SN
+            log("Machine $model : numéro $found")
+            busy = false
+            chooseDevice(found)
+        }
     }
 
     /** Associe la machine au compte Cecotec, puis s'y connecte. */
