@@ -148,7 +148,11 @@ class CecotecApi(private val log: (String) -> Unit) {
     }
 
     fun devices(): List<Device> {
-        val (_, body) = exec(headers(Request.Builder().url(BASE + "blade-device/device/deviceBaseInfo")).get().build())
+        val url = (BASE + "blade-device/device/deviceBaseInfo").toHttpUrl().newBuilder()
+            .addQueryParameter("sourceType", "1")
+            .addQueryParameter("code", "fr")
+            .build()
+        val (_, body) = exec(headers(Request.Builder().url(url)).get().build())
         val result = mutableListOf<Device>()
         fun walk(any: Any?) {
             when (any) {
