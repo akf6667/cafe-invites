@@ -14,7 +14,58 @@ data class Drink(
     val coffeeG: Int,
     /** Réglages par défaut proposés à l'invité (null = non réglable depuis l'appli). */
     val brew: Brew? = null,
-)
+) {
+    /** Description courte affichée aux invités. */
+    val desc: String get() = Descriptions.text[id]?.first ?: ""
+    /** Ingrédients à ajouter soi-même (la machine ne prépare que le café et le lait). */
+    val extras: String get() = Descriptions.text[id]?.second ?: ""
+}
+
+object Descriptions {
+    val text: Map<Int, Pair<String, String>> = mapOf(
+        103 to ("Le classique italien : un café court et intense, couronné d'une crème dorée." to ""),
+        108 to ("Un espresso encore plus serré : très peu d'eau, un goût concentré et puissant." to ""),
+        109 to ("Un espresso allongé, plus doux et plus long en bouche, idéal pour savourer." to ""),
+        102 to ("Un espresso allongé d'eau chaude : une grande tasse de café noir, légère et ronde." to ""),
+        112 to ("Un grand café noir bien chaud, à emporter dans un mug isotherme." to ""),
+        115 to ("La spécialité maison inspirée du café flambé : un espresso versé sur du rhum chaud parfumé au citron, à la cannelle et au sucre." to
+            "40 ml de rhum, 2 cuillères de sucre, un zeste de citron, un bâton de cannelle et quelques grains de café, chauffés 30 s au micro-ondes"),
+        104 to ("Un tiers espresso, un tiers lait chaud, un tiers mousse de lait onctueuse." to ""),
+        105 to ("Un espresso adouci par beaucoup de lait chaud et une fine couche de mousse." to ""),
+        111 to ("Le café qui se boit en couches : lait chaud, café puis mousse, dans un grand verre." to ""),
+        113 to ("Un double espresso et un lait finement texturé : plus corsé qu'un latte, tout en douceur." to ""),
+        110 to ("Moitié café, moitié lait chaud : le petit-déjeuner à la française." to ""),
+        114 to ("Café chaud, whisky et sucre, surmontés d'une crème fraîche légèrement fouettée." to
+            "30 ml de whisky, 2 cuillères de sucre, de la crème et une pincée de cannelle"),
+        116 to ("Une boule de glace à la vanille noyée sous un espresso brûlant : dessert et café à la fois." to
+            "2 boules de glace à la vanille dans le verre"),
+        117 to ("Un café noir sucré, couvert de crème chantilly et saupoudré de cacao." to
+            "40 ml de crème fouettée, du sucre et du cacao en poudre"),
+        119 to ("Le mariage du café, du lait et du chocolat, pour les gourmands." to "Du sirop de chocolat"),
+        120 to ("Un café frappé fruité à la fraise, sur glace pilée, décoré de menthe." to
+            "De la glace pilée, 40 ml de sirop de fraise, des feuilles de menthe et quelques fraises"),
+        121 to ("Un café fondant au chocolat blanc, décoré de copeaux de chocolat." to
+            "25 g de chocolat blanc et quelques copeaux pour décorer"),
+        122 to ("Un espresso gourmand au chocolat blanc et au lait, servi avec une boule de glace vanille et un filet de chocolat." to
+            "25 g de chocolat blanc, 40 ml de lait, une boule de glace vanille et 15 ml de sirop de chocolat"),
+        123 to ("Café, banane écrasée, chocolat et cannelle, adoucis d'une mousse de lait : un dessert à boire." to
+            "½ banane, 1 cuillère de chocolat en poudre et une pincée de cannelle"),
+        124 to ("Café, amaretto et caramel sous un lait mousseux, décoré de copeaux de chocolat." to
+            "5 ml d'amaretto, 15 ml de sirop de caramel et des copeaux de chocolat"),
+        125 to ("La spécialité espagnole : un espresso posé sur une couche de lait concentré sucré." to
+            "20 ml de lait concentré sucré au fond du verre"),
+        126 to ("Un espresso versé sur des glaçons : intense et rafraîchissant." to "Au moins 2 glaçons dans le verre"),
+        127 to ("Un café noir allongé, servi bien frais sur glaçons." to "Au moins 2 glaçons dans le verre"),
+        128 to ("La version glacée du cappuccino : café, lait et mousse sur glaçons." to "Au moins 2 glaçons dans le verre"),
+        129 to ("Un latte bien frais : lait et café sur glaçons, à boire à la paille." to "Au moins 2 glaçons dans le verre"),
+        130 to ("Du lait froid, un trait d'espresso et un peu de mousse, sur glaçons." to "Au moins 2 glaçons dans le verre"),
+        131 to ("Un café frappé onctueux au lait et au sucre roux, sur glace pilée." to
+            "100 g de glace pilée, 8 g de sucre roux et 100 ml de lait frais"),
+        118 to ("Un chocolat chaud au lait, réconfortant et gourmand." to "Au moins 2 cuillères de chocolat en poudre"),
+        106 to ("Du lait chaud, nature, pour les petits et les grands." to ""),
+        107 to ("De l'eau chaude, pour un thé ou une infusion." to ""),
+    )
+}
 
 /** Réglages envoyés à la machine (fonction 56), comme les molettes de l'écran de la machine. */
 data class Brew(val powder: Int, val volume: Int, val temp: Int, val water: Int = 0, val time: Int = 0) {

@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -201,7 +203,7 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
             items(list) { d ->
                 val ok = vm.available(d)
                 Card(
-                    Modifier.fillMaxWidth().height(196.dp).alpha(if (ok) 1f else 0.4f)
+                    Modifier.fillMaxWidth().height(232.dp).alpha(if (ok) 1f else 0.4f)
                         .clickable(enabled = ok) { selected = d },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -209,9 +211,11 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        DrinkIcon(d, 128.dp)
+                        DrinkIcon(d, 120.dp)
                         Text(d.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 16.sp, color = Brown)
                         if (!ok) Text("Épuisé pour l'instant", fontSize = 12.sp, color = Color.Gray)
+                        else Text(d.desc, fontSize = 12.sp, color = Color(0xFF8D7B6F), textAlign = TextAlign.Center,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                     }
                 }
             }
@@ -225,6 +229,11 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
             title = { Text(d.name, color = Brown) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(d.desc, color = Color(0xFF5D4037))
+                    if (d.extras.isNotEmpty()) {
+                        Text("À ajouter dans la tasse : ${d.extras}.", fontSize = 13.sp, color = Caramel,
+                            fontStyle = FontStyle.Italic)
+                    }
                     OutlinedTextField(guestName, { guestName = it }, label = { Text("Votre prénom") }, singleLine = true)
                     d.brew?.let { def ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,6 +351,9 @@ fun OrdersTab(vm: AppViewModel) {
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text("${d?.name}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("${o.guest} • ${hm.format(Date(o.time))}" + (o.brew?.let { " • ${it.label()}" } ?: ""), color = Color.Gray)
+                        d?.extras?.takeIf { it.isNotEmpty() }?.let {
+                            Text("À ajouter : $it", fontSize = 13.sp, color = Caramel, fontStyle = FontStyle.Italic)
+                        }
                     }
                     TextButton(onClick = { vm.cancelOrder(o) }) { Text("Annuler") }
                     Button(onClick = { vm.sendOrder(o) }, enabled = vm.connected) { Text("Envoyer") }
