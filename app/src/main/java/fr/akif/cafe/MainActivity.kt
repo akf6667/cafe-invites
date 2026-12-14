@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // décode les photos des boissons en arrière-plan pour un affichage instantané
+        Thread { DrinkImages.preload(applicationContext) }.start()
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -199,7 +201,7 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
             items(list) { d ->
                 val ok = vm.available(d)
                 Card(
-                    Modifier.fillMaxWidth().height(170.dp).alpha(if (ok) 1f else 0.4f)
+                    Modifier.fillMaxWidth().height(196.dp).alpha(if (ok) 1f else 0.4f)
                         .clickable(enabled = ok) { selected = d },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -207,7 +209,7 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        DrinkIcon(d, 96.dp)
+                        DrinkIcon(d, 128.dp)
                         Text(d.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 16.sp, color = Brown)
                         if (!ok) Text("Épuisé pour l'instant", fontSize = 12.sp, color = Color.Gray)
                     }
@@ -219,7 +221,7 @@ fun GuestScreen(vm: AppViewModel, openHost: () -> Unit) {
     selected?.let { d ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            icon = { DrinkIcon(d, 110.dp) },
+            icon = { DrinkIcon(d, 150.dp) },
             title = { Text(d.name, color = Brown) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

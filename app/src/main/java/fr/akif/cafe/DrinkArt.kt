@@ -1,6 +1,15 @@
 package fr.akif.cafe
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -112,10 +121,34 @@ private fun geo(v: Vessel) = when (v) {
     Vessel.TALL -> Geo(.20f, .33f, .67f, .89f, .36f, .64f, .04f, handle = false, saucer = false, base = .03f)
 }
 
+/**
+ * Photos de boissons (rendus réalistes en WebP dans res/drawable-nodpi), décodées une seule fois
+ * puis gardées en mémoire : le défilement reste fluide.
+ */
+object DrinkImages {
+    private val cache = java.util.concurrent.ConcurrentHashMap<Int, ImageBitmap>()
+
+    fun get(context: Context, id: Int): ImageBitmap? = cache[id] ?: run {
+        val res = context.resources.getIdentifier("drink_$id", "drawable", context.packageName)
+        if (res == 0) return null
+        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        BitmapFactory.decodeResource(context.resources, res, opts)?.asImageBitmap()?.also { cache[id] = it }
+    }
+
+    /** À lancer au démarrage, hors du fil principal. */
+    fun preload(context: Context) = Drinks.all.forEach { get(context, it.id) }
+}
+
 @Composable
 fun DrinkIcon(drink: Drink, size: Dp = 72.dp, modifier: Modifier = Modifier) {
-    val art = DrinkArt.arts[drink.id] ?: Art(Vessel.CUP, listOf(Layer(.6f, Ink.coffee)))
-    Canvas(modifier.size(size)) { drawDrink(art) }
+    val ctx = LocalContext.current
+    val bmp = remember(drink.id) { DrinkImages.get(ctx, drink.id) }
+    if (bmp != null) {
+        Image(bmp, contentDescription = drink.name, modifier = modifier.size(size), filterQuality = FilterQuality.Medium)
+    } else {
+        val art = DrinkArt.arts[drink.id] ?: Art(Vessel.CUP, listOf(Layer(.6f, Ink.coffee)))
+        Canvas(modifier.size(size)) { drawDrink(art) }
+    }
 }
 
 private fun DrawScope.drawDrink(art: Art) {
