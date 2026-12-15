@@ -27,7 +27,7 @@
 - 48 Contrôle : {"type":1,"subtype":0,"operate":X} — 0 = démarrer (bouton ▶ de l'écran), 2 = arrêter
 - Séquence d'une boisson : 59 (ouvre l'écran de la boisson) → [56 réglages] → 48 operate 0
 - 52 Changement de paramètres : {"type":1,"menu":..,"param":..,"volume":..}
-- 56 Réglage : {"type":1,"subType":0,"cPowder":g,"cVolume":ml,"water":ml,"temp":°C,"time":..}
+- 56 Réglage : {"type":1,"subType":0,"cPowder":"g","cVolume":"ml","water":"ml","temp":"°C","time":"s mousse"} — valeurs en TEXTE, "0" si absent
 - 62 Étapes : {"type":1,"subtype":0,"stepSrc":..,"stepDest":..,"op":..}
 - 50 Alerte de page : {"type":1,"page":..,"menu":..,"dialog":..,"op":..}
 - 31 Demande d'état complet : {}

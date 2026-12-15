@@ -72,7 +72,8 @@ data class Brew(val powder: Int, val volume: Int, val temp: Int, val water: Int 
     /** Valeurs bornées aux limites de la machine (température max 95 °C). */
     fun regulateJson(): String {
         val t = temp.coerceIn(85, 95); val p = powder.coerceIn(7, 14); val v = volume.coerceIn(30, 240)
-        return "{\"type\":1,\"subType\":0,\"cPowder\":$p,\"cVolume\":$v,\"water\":$water,\"temp\":$t,\"time\":$time}"
+        // comme l'appli officielle : valeurs envoyées en texte ("10"), "0" pour un réglage absent
+        return "{\"type\":1,\"subType\":0,\"cPowder\":\"$p\",\"cVolume\":\"$v\",\"water\":\"$water\",\"temp\":\"$t\",\"time\":\"$time\"}"
     }
 
     fun toJson(): org.json.JSONObject = org.json.JSONObject()
