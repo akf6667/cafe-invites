@@ -269,8 +269,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         log("← $topic fk=${d?.funkey} ${d?.text ?: ""}\n${Packet.hex(bytes).take(600)}")
         val text = d?.text ?: return
         val codes = Regex("A(0[1-9]|1[0-9])").findAll(text).map { it.value }.toSet()
+        // trame d'alerte de la machine (commande 0x06) : "A0x" = alerte en cours, "00" = plus aucune alerte
+        val allClear = d.command == 0x06 && text.trim() == "00"
         viewModelScope.launch(Dispatchers.Main) {
             val now = System.currentTimeMillis()
+            if (allClear) {
+                if (alerts.isNotEmpty()) toast = "La machine est de nouveau prête"
+                alerts.clear()
+                return@launch
+            }
+            // une nouvelle alerte remplace la précédente (ex. bac plein → bac retiré)
+            if (d.command == 0x06 && codes.isNotEmpty()) alerts.clear()
             codes.filter { Alerts.labels.containsKey(it) }.forEach { alerts[it] = now }
             if (codes.contains("A07")) beansLeft = 0
         }
